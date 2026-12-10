@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Personal Activity Tracker</title>
+<style>
+:root{--green:#16784b;--bg:#f5f7f6;--ink:#17231d;--muted:#65736b;--line:#e1e8e3}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:#fff;border-bottom:1px solid var(--line);padding:14px 22px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:3}
+h1{font-size:19px;margin:0}h2{font-size:19px;margin:0 0 14px}h3{font-size:15px;margin:0 0 10px}.muted{color:var(--muted);font-size:13px}
+main{max-width:1180px;margin:24px auto;padding:0 16px}.nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+button,.btn{border:0;border-radius:8px;padding:10px 14px;background:var(--green);color:white;font-weight:600;cursor:pointer}
+button.secondary{background:#e9f1ec;color:#205b3e}button.danger{background:#a33b3b}.nav button{background:#e7eee9;color:#345344}.nav button.active{background:var(--green);color:white}
+.card{background:white;border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px;box-shadow:0 2px 8px #122b1a08}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.metric{padding:15px;border:1px solid var(--line);border-radius:10px}.metric strong{display:block;font-size:25px;margin-top:5px}
+form .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+label{display:block;font-size:13px;font-weight:600;color:#45554b}input,select,textarea{width:100%;margin-top:5px;padding:10px;border:1px solid #ccd8d0;border-radius:7px;font:inherit;background:white}textarea{min-height:85px;resize:vertical}.wide{grid-column:1/-1}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}th{background:#f4f8f5;color:#45554b;white-space:nowrap}
+.table-wrap{overflow:auto}.pill{padding:3px 8px;border-radius:20px;background:#edf3ef;font-size:12px;white-space:nowrap}.hidden{display:none!important}
+.login{max-width:390px;margin:9vh auto}.login h2{margin-bottom:5px}.top-actions{display:flex;gap:8px;align-items:center}
+@media(max-width:700px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}form .fields{grid-template-columns:1fr}header{padding:12px}.top-actions button{padding:8px}.wide{grid-column:auto}}
+</style></head>
+<body>
+<header><div><h1>Personal Activity Tracker</h1><div class="muted">Your private daily work & learning log</div></div><div class="top-actions"><button class="secondary" id="exportX" onclick="downloadFile('/api/export/excel')">Export Excel</button><button class="secondary" id="logout" onclick="logout()">Logout</button></div></header>
+<section id="loginView" class="login card">
+<h2>Sign in</h2><p class="muted">Private access to your activity tracker.</p>
+<form id="loginForm"><label>Username<input name="username" autocomplete="username" required></label><br><label>Password<input name="password" type="password" autocomplete="current-password" required></label><div class="actions"><button>Login</button></div><p id="loginError" class="muted"></p></form></section>
+<main id="appView" class="hidden">
+<div class="nav"><button class="active" data-tab="dashboard">Dashboard</button><button data-tab="activities">Daily Activity</button><button data-tab="notes">Exploration Notes</button><button data-tab="reports">Reports</button></div>
+<section id="dashboard" class="tab">
+<div class="card"><h2>Overview</h2><div class="muted" id="todayLabel"></div><div class="grid" style="margin-top:14px">
+<div class="metric"><span class="muted">Activities</span><strong id="mTotal">0</strong></div><div class="metric"><span class="muted">Completed</span><strong id="mDone">0</strong></div><div class="metric"><span class="muted">In progress</span><strong id="mProgress">0</strong></div><div class="metric"><span class="muted">Learning notes</span><strong id="mNotes">0</strong></div></div></div>
+<div class="card"><h2>Recent activity</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Activity</th><th>Status</th><th>Time</th></tr></thead><tbody id="recentRows"></tbody></table></div></div>
+</section>
+<section id="activities" class="tab hidden">
+<div class="card"><h2 id="activityFormTitle">Add daily activity</h2><form id="activityForm"><input type="hidden" name="id"><div class="fields">
+<label>Date<input name="activity_date" type="date" required></label><label>Activity / task<input name="title" maxlength="200" required placeholder="What did you work on?"></label>
+<label>Category<select name="category"><option>Work</option><option>Project</option><option>Learning</option><option>Personal</option><option>Meeting</option><option>Admin</option></select></label>
+<label>Priority<select name="priority"><option>Low</option><option selected>Medium</option><option>High</option></select></label>
+<label>Status<select name="status"><option>Planned</option><option>In Progress</option><option>Completed</option><option>Blocked</option></select></label>
+<label>Planned time (minutes)<input name="planned_minutes" type="number" min="0" max="1440" value="0"></label>
+<label>Actual time (minutes)<input name="actual_minutes" type="number" min="0" max="1440" value="0"></label>
+<label class="wide">Details<textarea name="details" placeholder="Work summary, outcome or blockers"></textarea></label>
+<label class="wide">Next action<textarea name="next_action" placeholder="What should happen next?"></textarea></label></div><div class="actions"><button>Save activity</button><button type="button" class="secondary" onclick="resetActivity()">Clear</button></div></form></div>
+<div class="card"><h2>Activity records</h2><div class="fields" style="margin-bottom:12px"><label>Search<input id="activitySearch" placeholder="Search activities..." oninput="loadActivities()"></label><label>From date<input id="activityStart" type="date" onchange="loadActivities()"></label></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Activity</th><th>Category</th><th>Priority</th><th>Status</th><th>Actual</th><th>Actions</th></tr></thead><tbody id="activityRows"></tbody></table></div></div>
+</section>
+<section id="notes" class="tab hidden">
+<div class="card"><h2 id="noteFormTitle">Add exploration note</h2><form id="noteForm"><input type="hidden" name="id"><div class="fields">
+<label>Date<input name="note_date" type="date" required></label><label>Topic<input name="topic" maxlength="200" required placeholder="What did you explore?"></label>
+<label>Category<select name="category"><option>Technical</option><option>Personal Development</option><option>Research</option><option>Experiment</option><option>Other</option></select></label>
+<label>Tags<input name="tags" placeholder="Python, API, security"></label>
+<label class="wide">What I explored<textarea name="explored"></textarea></label><label class="wide">Key learning<textarea name="key_learning"></textarea></label><label class="wide">Next action<textarea name="next_action"></textarea></label></div><div class="actions"><button>Save note</button><button type="button" class="secondary" onclick="resetNote()">Clear</button></div></form></div>
+<div class="card"><h2>Exploration history</h2><label>Search<input id="noteSearch" placeholder="Search topics, learning, tags..." oninput="loadNotes()"></label><div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>Date</th><th>Topic</th><th>Category</th><th>Key learning</th><th>Next action</th><th>Actions</th></tr></thead><tbody id="noteRows"></tbody></table></div></div>
+</section>
+<section id="reports" class="tab hidden"><div class="card"><h2>Activity report</h2><div class="fields"><label>From<input id="reportStart" type="date"></label><label>To<input id="reportEnd" type="date"></label></div><div class="actions"><button onclick="loadReport()">Generate report</button><button class="secondary" onclick="downloadFile('/api/export/json')">Download JSON backup</button></div><div id="reportResult" style="margin-top:16px"></div></div></section>
+<div class="muted" style="text-align:center;padding:10px">Data is stored in your Turso database. Export backups regularly.</div>
+</main>
+<script>
+const $=s=>document.querySelector(s), today=new Date().toISOString().slice(0,10);
+async function api(url,opts={}){const r=await fetch(url,{...opts,headers:{'Content-Type':'application/json',...(opts.headers||{})}});if(r.status===401){showLogin();throw Error('Please sign in again.')}if(!r.ok){let d=await r.json().catch(()=>({}));throw Error(d.detail||'Request failed')}return r.status===204?null:r.json()}
+function showLogin(){$('#loginView').classList.remove('hidden');$('#appView').classList.add('hidden');$('#logout').classList.add('hidden');$('#exportX').classList.add('hidden')}
+function showApp(){$('#loginView').classList.add('hidden');$('#appView').classList.remove('hidden');$('#logout').classList.remove('hidden');$('#exportX').classList.remove('hidden');$('#todayLabel').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',year:'numeric',month:'long',day:'numeric'});$('#reportStart').value=new Date(Date.now()-6*86400000).toISOString().slice(0,10);$('#reportEnd').value=today;resetActivity();resetNote();refresh()}
+async function checkAuth(){try{await api('/api/me');showApp()}catch(e){showLogin()}}
+$('#loginForm').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);try{await api('/api/login',{method:'POST',body:JSON.stringify(Object.fromEntries(f))});e.target.reset();$('#loginError').textContent='';showApp()}catch(err){$('#loginError').textContent=err.message}});
+async function logout(){await api('/api/logout',{method:'POST'}).catch(()=>{});showLogin()}
+document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('hidden',x.id!==b.dataset.tab));if(b.dataset.tab==='reports')loadReport()});
+function formData(form){return Object.fromEntries(new FormData(form))}
+function fill(form,obj){for(const [k,v] of Object.entries(obj))if(form.elements[k])form.elements[k].value=v??''}
+function resetActivity(){const f=$('#activityForm');f.reset();f.elements.id.value='';f.elements.activity_date.value=today;$('#activityFormTitle').textContent='Add daily activity'}
+function resetNote(){const f=$('#noteForm');f.reset();f.elements.id.value='';f.elements.note_date.value=today;$('#noteFormTitle').textContent='Add exploration note'}
+$('#activityForm').addEventListener('submit',async e=>{e.preventDefault();const d=formData(e.target),id=d.id;delete d.id;['planned_minutes','actual_minutes'].forEach(k=>d[k]=Number(d[k]||0));try{await api(id?'/api/activities/'+id:'/api/activities',{method:id?'PUT':'POST',body:JSON.stringify(d)});resetActivity();await refresh();alert('Activity saved.')}catch(err){alert(err.message)}});
+$('#noteForm').addEventListener('submit',async e=>{e.preventDefault();const d=formData(e.target),id=d.id;delete d.id;try{await api(id?'/api/notes/'+id:'/api/notes',{method:id?'PUT':'POST',body:JSON.stringify(d)});resetNote();await refresh();alert('Note saved.')}catch(err){alert(err.message)}});
+async function loadActivities(){const q=encodeURIComponent($('#activitySearch').value||''),start=$('#activityStart').value;const data=await api('/api/activities?q='+q+(start?'&start='+start:''));$('#activityRows').innerHTML=data.map(a=>`<tr><td>${esc(a.activity_date)}</td><td><b>${esc(a.title)}</b><div class="muted">${esc(a.details||'')}</div></td><td>${esc(a.category)}</td><td>${esc(a.priority)}</td><td><span class="pill">${esc(a.status)}</span></td><td>${a.actual_minutes||0}m</td><td><button class="secondary" onclick="editActivity(${a.id})">Edit</button> <button class="danger" onclick="delItem('activities',${a.id})">Delete</button></td></tr>`).join('')||'<tr><td colspan="7">No activities found.</td></tr>'}
+async function loadNotes(){const q=encodeURIComponent($('#noteSearch').value||''),data=await api('/api/notes?q='+q);$('#noteRows').innerHTML=data.map(n=>`<tr><td>${esc(n.note_date)}</td><td><b>${esc(n.topic)}</b><div class="muted">${esc(n.tags||'')}</div></td><td>${esc(n.category)}</td><td>${esc(n.key_learning||'')}</td><td>${esc(n.next_action||'')}</td><td><button class="secondary" onclick="editNote(${n.id})">Edit</button> <button class="danger" onclick="delItem('notes',${n.id})">Delete</button></td></tr>`).join('')||'<tr><td colspan="6">No notes found.</td></tr>'}
+async function editActivity(id){const a=(await api('/api/activities')).find(x=>x.id===id);if(a){fill($('#activityForm'),a);$('#activityFormTitle').textContent='Edit daily activity';window.scrollTo({top:0,behavior:'smooth'})}}
+async function editNote(id){const n=(await api('/api/notes')).find(x=>x.id===id);if(n){fill($('#noteForm'),n);$('#noteFormTitle').textContent='Edit exploration note';window.scrollTo({top:0,behavior:'smooth'})}}
+async function delItem(type,id){if(!confirm('Delete this record permanently?'))return;try{await api('/api/'+type+'/'+id,{method:'DELETE'});await refresh()}catch(e){alert(e.message)}}
+async function loadReport(){try{const r=await api('/api/report?start='+$('#reportStart').value+'&end='+$('#reportEnd').value);$('#reportResult').innerHTML=`<div class="grid"><div class="metric">Activities<strong>${r.total_activities}</strong></div><div class="metric">Completed<strong>${r.completed}</strong></div><div class="metric">Completion<strong>${r.completion_rate}%</strong></div><div class="metric">Exploration notes<strong>${r.notes_count}</strong></div><div class="metric">In progress<strong>${r.in_progress}</strong></div><div class="metric">Planned<strong>${r.planned}</strong></div><div class="metric">Planned time<strong>${(r.planned_minutes/60).toFixed(1)}h</strong></div><div class="metric">Actual time<strong>${(r.actual_minutes/60).toFixed(1)}h</strong></div></div><h3 style="margin-top:18px">Activity breakdown</h3><div class="table-wrap"><table><thead><tr><th>Date</th><th>Activity</th><th>Status</th><th>Actual time</th></tr></thead><tbody>${r.activities.map(a=>`<tr><td>${esc(a.activity_date)}</td><td>${esc(a.title)}</td><td>${esc(a.status)}</td><td>${a.actual_minutes||0}m</td></tr>`).join('')}</tbody></table></div>`}catch(e){alert(e.message)}}
+async function refresh(){try{const [a,n]=await Promise.all([api('/api/activities'),api('/api/notes')]);$('#mTotal').textContent=a.filter(x=>x.activity_date===today).length;$('#mDone').textContent=a.filter(x=>x.activity_date===today&&x.status==='Completed').length;$('#mProgress').textContent=a.filter(x=>x.activity_date===today&&x.status==='In Progress').length;$('#mNotes').textContent=n.filter(x=>x.note_date===today).length;$('#recentRows').innerHTML=a.slice(0,8).map(x=>`<tr><td>${esc(x.activity_date)}</td><td>${esc(x.title)}</td><td><span class="pill">${esc(x.status)}</span></td><td>${x.actual_minutes||0}m</td></tr>`).join('')||'<tr><td colspan="4">No activity yet. Add your first entry.</td></tr>';await loadActivities();await loadNotes()}catch(e){console.error(e)}}
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function downloadFile(path){try{const r=await fetch(path);if(!r.ok)throw Error('Export failed. Please sign in.');const blob=await r.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=path.includes('excel')?'personal-activity-tracker.xlsx':'personal-activity-backup.json';a.click();URL.revokeObjectURL(url)}catch(e){alert(e.message)}}
+checkAuth();
+</script></body></html>
